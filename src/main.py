@@ -123,9 +123,10 @@ def main(hours_back: int = 24, dry_run: bool = False) -> dict[str, Any]:
         stats["kr_count"] = sum(1 for a in relevant_articles if a.get("country") == "KR")
         stats["jp_count"] = sum(1 for a in relevant_articles if a.get("country") == "JP")
 
-        print(f"[Step 3/4] Evaluation complete. Produced {stats['relevant_count']} balanced stories ({stats['kr_count']} KR, {stats['jp_count']} JP):")
+        print(f"[Step 3/4] Evaluation complete. Produced {stats['relevant_count']} curated stories ({stats['kr_count']} KR, {stats['jp_count']} JP):")
         for i, art in enumerate(relevant_articles, 1):
-            print(f"   {i}. [{art.get('country')}] {art.get('english_title')} ({art.get('source')})")
+            top_marker = " [TOP STORY]" if art.get("is_top_story") else ""
+            print(f"   {i}. [{art.get('country')}]{top_marker} {art.get('english_title')} ({art.get('source')})")
 
         # Step 6: Format digest and handle delivery
         sender = EmailSender(creds)

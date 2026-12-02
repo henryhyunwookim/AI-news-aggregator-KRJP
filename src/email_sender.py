@@ -8,7 +8,7 @@ Purpose:
 Design System & Email Template Specifications:
     - Typography: Google Fonts 'Plus Jakarta Sans' with cross-platform sans-serif fallbacks.
     - Responsive Grid: 650px maximum centered container suitable for mobile and desktop mail clients.
-    - Badging: Country pills (KR blue '#0369a1', JP red '#b91c1c') with ISO timestamp display.
+    - Badging: Country pills (KR blue '#0369a1', JP red '#b91c1c') and amber '⭐ Top Story' badge on the #1 story of the day with ISO timestamp display.
     - Factual Sections:
         1. English headline linked directly to canonical publisher source.
         2. Original multilingual title in italic muted font.
@@ -76,6 +76,8 @@ class EmailSender:
         """
         kr_count: int = sum(1 for a in relevant_articles if a.get("country") == "KR")
         jp_count: int = sum(1 for a in relevant_articles if a.get("country") == "JP")
+        kr_label: str = "article" if kr_count == 1 else "articles"
+        jp_label: str = "article" if jp_count == 1 else "articles"
 
         articles_html: str = ""
 
@@ -96,6 +98,12 @@ class EmailSender:
                     country_badge = '<span style="background-color: #e0f2fe; color: #0369a1; padding: 4px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;">🇰🇷 South Korea</span>'
                 else:
                     country_badge = '<span style="background-color: #fee2e2; color: #b91c1c; padding: 4px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;">🇯🇵 Japan</span>'
+
+                top_story_badge = (
+                    ' <span style="background-color: #fef3c7; color: #b45309; padding: 4px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; border: 1px solid #fde68a;">⭐ Top Story</span>'
+                    if art.get("is_top_story")
+                    else ""
+                )
 
                 # Format ISO datetime if parseable
                 pub_date = art.get("published", "")
@@ -139,7 +147,7 @@ class EmailSender:
                 <div style="background-color: #ffffff; border-radius: 12px; padding: 24px; margin-bottom: 24px; box-shadow: 0 4px 10px rgba(0,0,0,0.04); border: 1px solid #e2e8f0; text-align: left;">
                     <!-- Country Badge & Source Meta -->
                     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
-                        {country_badge}
+                        <div>{country_badge}{top_story_badge}</div>
                         <span style="color: #94a3b8; font-size: 12px; font-family: 'Plus Jakarta Sans', Arial, sans-serif;">
                             {art.get('source', 'Unknown')} &bull; {date_display}
                         </span>
@@ -217,7 +225,7 @@ class EmailSender:
                 </tr>
             </table>
 
-            {f'<div style="margin-top: 15px; font-size: 12px; color: #64748b; font-weight: 500;">Korea: {kr_count} articles &bull; Japan: {jp_count} articles</div>' if relevant_articles else ''}
+            {f'<div style="margin-top: 15px; font-size: 12px; color: #64748b; font-weight: 500;">Korea: {kr_count} {kr_label} &bull; Japan: {jp_count} {jp_label}</div>' if relevant_articles else ''}
         </div>
 
         <!-- Synthesized Articles -->
@@ -301,7 +309,8 @@ class EmailSender:
             html_body: str = self.build_html_digest(relevant_articles, total_fetched, date_str)
 
             message = MIMEMultipart("alternative")
-            status_tag: str = f"[{len(relevant_articles)} Articles]" if relevant_articles else "[No News]"
+            article_word: str = "Article" if len(relevant_articles) == 1 else "Articles"
+            status_tag: str = f"[{len(relevant_articles)} {article_word}]" if relevant_articles else "[No News]"
             message["Subject"] = f"{status_tag} Daily AI News Digest: Korea & Japan - {date_str}"
             message["To"] = target_email
 
@@ -310,7 +319,8 @@ class EmailSender:
             plain_text += f"Total Evaluated: {total_fetched}\n"
             plain_text += f"Relevant Articles: {len(relevant_articles)}\n\n"
             for art in relevant_articles:
-                plain_text += f"- {art.get('english_title')} ({art.get('country')})\n"
+                top_prefix: str = "[Top Story] " if art.get("is_top_story") else ""
+                plain_text += f"- {top_prefix}{art.get('english_title')} ({art.get('country')})\n"
                 plain_text += f"  Source: {art.get('source')} | Link: {art.get('link')}\n"
                 plain_text += f"  Summary: {art.get('english_summary')}\n"
                 if art.get("aifod_insight"):

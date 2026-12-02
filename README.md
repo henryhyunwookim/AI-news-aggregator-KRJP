@@ -1,6 +1,6 @@
 # AIFOD Daily AI News Aggregator (Korea & Japan)
 
-A Python-based serverless service that fetches AI-related news from South Korea and Japan, filters them for relevance to AIFOD's mission, algorithmically deduplicates press releases and similar stories via fuzzy title clustering, enriches candidate articles with real publisher content, translates and deeply synthesizes the top 5 most impactful stories in English with guaranteed country balance (including AIFOD strategic insights and practitioner Q&As), and emails a daily digest to the practitioner every day at midnight (`Asia/Tokyo` time).
+A Python-based serverless service that fetches AI-related news from South Korea and Japan, filters them for relevance to AIFOD's mission, algorithmically deduplicates press releases and similar stories via fuzzy title clustering, enriches candidate articles with real publisher content, translates and deeply synthesizes the top 3 most impactful stories in English (1 from South Korea, 1 from Japan, and 1 highest-impact story of the day regardless of origin, including AIFOD strategic insights and practitioner Q&As), and emails a daily digest to the practitioner every day at midnight (`Asia/Tokyo` time).
 
 Deployed on Google Cloud Run and scheduled via Google Cloud Scheduler.
 
@@ -35,7 +35,7 @@ flowchart TD
     %% Ingestion & Anti-Blocking Resilience Layer
     %% -------------------------------------------------------------
     subgraph ScrapingLayer ["3. Ingestion & Dual-Engine Resilience Layer (src/rss_parser.py)"]
-        QUERIES["🔍 Search Query Matrix<br/>• 18 KR Queries (AI, ODA, 격차, 정책)<br/>• 19 JP Queries (AI, ODA, 格差, 政策)"]
+        QUERIES["🔍 Search Query Matrix<br/>• 18 KR Queries (AI, ODA, 격차, 정책)<br/>• 18 JP Queries (AI, ODA, 格差, 政策)"]
         POOL["⚡ ThreadPoolExecutor<br/>(max_workers=6 concurrent tasks)"]
         
         subgraph DualEngine ["Multi-Engine Fallback Chain"]
@@ -52,7 +52,7 @@ flowchart TD
     subgraph AILayer ["4. Two-Stage AI Reasoning & Enrichment Layer (src/llm_filter.py)"]
         STAGE1["🎯 Stage 1: Country-Balanced Candidate Selection<br/>• Model: <code>gemini-3.5-flash-lite</code> (Compact Input Format)<br/>• Pick Top 10 KR & Top 10 JP Candidates from ~70 Headline Pool"]
         ENRICHER["🌐 Real Web Content Enrichment<br/>• <code>googlenewsdecoder</code> (Unwrap CBMi Redirects)<br/>• Fetch <code>og:description</code> & Lead Paragraphs"]
-        STAGE2["✨ Stage 2: Deep Synthesis (Google Gemini API)<br/>• Model: <code>gemini-3.8-flash</code><br/>• Country Balance: 2-3 KR and 2-3 JP (Total 5)<br/>• Rich Factual Summaries, Strategic Insights & Q&A"]
+        STAGE2["✨ Stage 2: Deep Synthesis (Google Gemini API)<br/>• Model: <code>gemini-3.8-flash</code><br/>• Selection Rule: 1 KR + 1 JP + 1 Top Overall (Total 3)<br/>• Rich Factual Summaries, Strategic Insights & Q&A"]
         GUARDRAIL["🛡️ Post-LLM Deduplication Guardrail<br/>Verify Cross-Article Title Similarity < 55%"]
     end
 
@@ -134,15 +134,15 @@ flowchart TD
 
     %% Stage 2 Deep Synthesis
     subgraph Stage2 ["4. Stage 2: Deep Factual Synthesis (Gemini API)"]
-        S2_PROMPT["🧠 Deep Synthesis Prompt<br/>Enforce country balance (2-3 KR, 2-3 JP) & rich factual density"]
-        S2_OUTPUT["📋 Structured JSON Generation (Final 5 Stories):<br/>• english_title<br/>• english_summary (3-4 dense factual sentences)<br/>• aifod_insight (Strategic implications for Global South)<br/>• aifod_question (Critical policy dilemma)<br/>• aifod_suggested_answer (Actionable stance)"]
+        S2_PROMPT["🧠 Deep Synthesis Prompt<br/>Enforce 1 KR + 1 JP + 1 Top Overall (Total 3) & rich factual density"]
+        S2_OUTPUT["📋 Structured JSON Generation (Final 3 Stories):<br/>• is_top_story (#1 overall highlighted first)<br/>• english_title<br/>• english_summary (3-4 dense factual sentences)<br/>• aifod_insight (Strategic implications for Global South)<br/>• aifod_question (Critical policy dilemma)<br/>• aifod_suggested_answer (Actionable stance)"]
     end
 
     %% Post-Guardrail
     subgraph GuardrailStage ["5. Post-Generation Verification Guardrail"]
-        SIM_CHECK{"Check Pairwise Title<br/>Similarity < 55%?"}
-        POST_VERIFY["✅ Verified Balanced Top 5 Digest"]
-        SUB_ALT["🔁 Substitute with Unused Candidate"]
+        SIM_CHECK{"Pairwise Title Similarity <= 55%<br/>& Bilateral Coverage (>=1 KR, >=1 JP)?"}
+        POST_VERIFY["✅ Verified Top 3 Digest (1 KR + 1 JP + 1 Top Overall)"]
+        SUB_ALT["🔁 Promote Extra Candidate / Corrective Retry"]
     end
 
     %% Connections
@@ -152,7 +152,7 @@ flowchart TD
     ENRICHED_DATA --> S2_PROMPT --> S2_OUTPUT
     S2_OUTPUT --> SIM_CHECK
     SIM_CHECK -- "Pass" --> POST_VERIFY
-    SIM_CHECK -- "Duplicate Found" --> SUB_ALT --> POST_VERIFY
+    SIM_CHECK -- "Violation / Duplicate Found" --> SUB_ALT --> POST_VERIFY
 ```
 
 ---
@@ -164,7 +164,7 @@ flowchart TD
     %% Query Generation
     subgraph QueryDispatch ["1. Query Formulation & Concurrent Dispatch"]
         K_LIST["🇰🇷 18 Korean Keywords<br/>(AI 개발도상국, 국제협력, ODA, 정보격차...)"]
-        J_LIST["🇯🇵 19 Japanese Keywords<br/>(AI 途上国, 国際協力, ODA, デジタル格差...)"]
+        J_LIST["🇯🇵 18 Japanese Keywords<br/>(AI 途上国, 国際協力, ODA, デジタル格差...)"]
         DISPATCH["⚡ ThreadPoolExecutor (max_workers=6)<br/>Execute <code>get_feed_articles(query, country)</code>"]
     end
 
@@ -204,12 +204,12 @@ flowchart TD
   - **Initial Headline Pool**: Ingests an initial pool of up to 70 deduplicated headlines (up to 35 date-sorted headlines from South Korea and 35 from Japan) evaluated for AIFOD mission relevance.
   - **Stage 1 (Flash-Lite & Compact Format)**: Selects 10 candidate stories from South Korea and 10 from Japan (total 20 candidates, configurable via `STAGE1_CANDIDATES_PER_COUNTRY`) using `gemini-3.5-flash-lite` and token-optimized line formatting.
   - **Content Enrichment**: Enriches all 20 candidates concurrently with canonical publisher URLs, `og:description`, and full lead paragraphs.
-  - **Stage 2 (Deep Reasoning Flash)**: Evaluates enriched texts and generates a strictly balanced 5-article digest (**2-3 from Korea and 2-3 from Japan**) using rich source text and `gemini-3.8-flash`.
+  - **Stage 2 (Deep Reasoning Flash)**: Evaluates enriched texts and generates a focused 3-article digest (**1 from South Korea, 1 from Japan, and 1 most important remaining article of the day regardless of origin**, yielding `2 KR + 1 JP` or `1 KR + 2 JP`, configurable via `FINAL_ARTICLE_COUNT`) using rich source text and `gemini-3.8-flash`, backed by programmatic country-balance and duplicate-title guardrails with automatic corrective retries.
 - **High-Density AIFOD Deliverables**:
   - **English Summary**: 3-4 dense, factual sentences naming specific actors, partner countries, dates, venues, and policies.
   - **AIFOD Strategic Insight**: Analytical "So What?" highlighting implications for the Global South without restating summary facts.
   - **Practitioner Discussion Q&A**: A forward-looking policy dilemma paired with an actionable stance representing AIFOD's perspective.
-- **Premium Email Digests**: Compiles a responsive, beautifully styled HTML email with country badges, direct publisher links, and KPI metrics sent directly via the Gmail API.
+- **Premium Email Digests**: Compiles a responsive, beautifully styled HTML email with country badges, a `⭐ Top Story` highlight on the #1 story of the day, direct publisher links, and KPI metrics sent directly via the Gmail API.
 - **GCP Serverless Native**: Fully containerized for Google Cloud Run, triggered securely with OIDC authentication by Cloud Scheduler.
 
 ---
@@ -224,8 +224,8 @@ flowchart TD
 - **Two-Stage Country-Balanced AI Pipeline (Candidate Filtering → Content Enrichment → Deep Synthesis)**:
   - *Decision*: Decouple lightweight headline candidate triage from rich web content enrichment and final structured JSON generation.
   - *Context & Motivation*: Ingesting 400+ raw articles across Korea and Japan into full-content extraction and single-stage LLM context exceeds API token limits, risks rate throttling, and introduces context dilution.
-  - *Rationale & Alternatives Considered*: A single-pass approach either forces summarization of bare headlines (producing shallow summaries) or scraping hundreds of web pages (causing network timeouts and bot blocks). Two-stage filtering selects the top 20 candidates (10 KR, 10 JP) first, enriches only those via parallel metadata extraction, and then synthesizes the final 5 balanced stories.
-  - *Consequences & Impact*: Guarantees high-signal summaries with exact country parity (2-3 KR, 2-3 JP) while slashing token costs and scraping overhead by >90%.
+  - *Rationale & Alternatives Considered*: A single-pass approach either forces summarization of bare headlines (producing shallow summaries) or scraping hundreds of web pages (causing network timeouts and bot blocks). Two-stage filtering selects the top 20 candidates (10 KR, 10 JP) first, enriches only those via parallel metadata extraction, and then synthesizes the final 3 curated stories (1 KR + 1 JP + 1 wildcard top story of the day).
+  - *Consequences & Impact*: Guarantees high-signal, concise daily briefings with bilateral coverage (`2 KR + 1 JP` or `1 KR + 2 JP`) and programmatic guardrail enforcement while slashing token costs and scraping overhead by >90%.
 
 - **Dual-Engine RSS Retrieval with Bing News Fallback**:
   - *Decision*: Query Google News RSS feeds with automatic, transparent fallback to Bing News RSS upon HTTP 503 errors or empty feeds.
@@ -267,7 +267,7 @@ Below is an authentic visual preview of the daily email digest delivered directl
 > 
 > | 📊 Evaluated | 🎯 Selected | ⚖️ Country Balance | 🗓️ Date |
 > | :---: | :---: | :---: | :---: |
-> | **248 articles** | **5 stories** | **🇰🇷 3 Korea &nbsp;·&nbsp; 🇯🇵 2 Japan** | **Sep 16, 2026** |
+> | **248 articles** | **3 stories** | **🇰🇷 2 Korea &nbsp;·&nbsp; 🇯🇵 1 Japan** | **Sep 16, 2026** |
 
 #### 🇰🇷 [South Korea's MSIT and KOICA Launch $45M AI Capacity-Building Initiative for ASEAN Partner Nations](https://en.yna.co.kr)
 `🇰🇷 South Korea` &nbsp;·&nbsp; **Yonhap News** &bull; *Sep 16, 02:30 UTC*  
@@ -332,6 +332,7 @@ In this cloud-native architecture, environment variables can be provided via Goo
 | `GEMINI_STAGE1_MODEL` | Google Gemini model name for Stage 1 candidate selection | `gemini-3.5-flash-lite` | High-efficiency candidate filter |
 | `GEMINI_STAGE2_MODEL` | Google Gemini model name for Stage 2 synthesis | `gemini-3.8-flash` | Configurable model identifier |
 | `STAGE1_CANDIDATES_PER_COUNTRY` | Candidates selected per country in Stage 1 | `10` | 10 KR + 10 JP = 20 total candidates |
+| `FINAL_ARTICLE_COUNT` | Final synthesized articles per digest | `3` | 1 KR + 1 JP + 1 top overall regardless of origin |
 | `GEMINI_API_KEY` | Gemini API authentication key | Secret Manager | Secret `gemini-api-key` |
 | `RECIPIENT_EMAIL` | Target email address for daily digest | Authenticated Gmail / Env | Dynamic fallback: Env -> Secret -> Gmail profile |
 | `RECIPIENT_NAME` | Recipient name for digest personalization | `AIFOD Practitioner` | Local environment override |

@@ -90,6 +90,7 @@ $REGION = if ($Region) { $Region } elseif ($ENV_GCP_REGION) { $ENV_GCP_REGION } 
 $SERVICE_NAME = if ($ServiceName) { $ServiceName } elseif ($ENV_SERVICE_NAME) { $ENV_SERVICE_NAME } else { "ai-news-aggregator-krjp" }
 $JOB_NAME = if ($JobName) { $JobName } elseif ($ENV_JOB_NAME) { $ENV_JOB_NAME } else { "ai-news-aggregator-daily-trigger" }
 $SCHEDULE = if ($Schedule) { $Schedule } elseif ($ENV_SCHEDULE) { $ENV_SCHEDULE } else { "0 0 * * *" }
+$TIMEZONE = if ($TimeZone) { $TimeZone } elseif ($ENV_TIMEZONE) { $ENV_TIMEZONE } else { "Asia/Tokyo" }
 $RECIPIENT_EMAIL = if ($RecipientEmail) { 
     $RecipientEmail 
 } elseif ($ENV_RECIPIENT_EMAIL) { 
@@ -156,7 +157,7 @@ $workspaceRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\")).Path
 Write-Host "[Step 3/5] Deploying container from source ($workspaceRoot) to Cloud Run..." -ForegroundColor Cyan
 Push-Location $workspaceRoot
 try {
-    $envVars = "GCP_PROJECT_ID=$PROJECT_ID,GCP_REGION=$REGION,SERVICE_NAME=$SERVICE_NAME,GCS_BUCKET_NAME=$BUCKET_NAME,GEMINI_STAGE2_MODEL=gemini-3.8-flash,GEMINI_STAGE1_MODEL=gemini-3.5-flash-lite"
+    $envVars = "GCP_PROJECT_ID=$PROJECT_ID,GCP_REGION=$REGION,SERVICE_NAME=$SERVICE_NAME,GCS_BUCKET_NAME=$BUCKET_NAME,GEMINI_STAGE2_MODEL=gemini-3.8-flash,GEMINI_STAGE1_MODEL=gemini-3.5-flash-lite,FINAL_ARTICLE_COUNT=3"
     if ($RECIPIENT_EMAIL) {
         $envVars += ",RECIPIENT_EMAIL=$RECIPIENT_EMAIL"
     }

@@ -14,6 +14,7 @@ Environment Variables:
     - GEMINI_STAGE1_MODEL: Gemini model name for Stage 1 candidate selection (default: gemini-3.5-flash-lite)
     - GEMINI_STAGE2_MODEL: Gemini model name for Stage 2 synthesis (default: gemini-3.8-flash)
     - STAGE1_CANDIDATES_PER_COUNTRY: Target candidate count per country in Stage 1 (default: 10)
+    - FINAL_ARTICLE_COUNT: Target number of final synthesized articles per daily digest (default: 3 -> 1 KR, 1 JP, 1 top overall regardless of origin)
     - RECIPIENT_EMAIL: Target email address for daily digest delivery
     - RECIPIENT_NAME: Target recipient name for report personalization (default: AIFOD Practitioner)
     - TIMEZONE: Timezone identifier for scheduling and report dates (default: Asia/Tokyo)
@@ -232,6 +233,8 @@ GEMINI_API_KEY: str | None = (
 )
 # Number of candidates selected per country in Stage 1 candidate filtering (default: 10 KR + 10 JP = 20 total)
 STAGE1_CANDIDATES_PER_COUNTRY: int = int(os.getenv("STAGE1_CANDIDATES_PER_COUNTRY", "10"))
+# Number of final articles synthesized in Stage 2 (default: 3 -> 1 KR, 1 JP, 1 top remaining regardless of origin)
+FINAL_ARTICLE_COUNT: int = max(1, int(os.getenv("FINAL_ARTICLE_COUNT", "3")))
 
 def _get_default_recipient_email() -> str:
     """
